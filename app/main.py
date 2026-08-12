@@ -23,9 +23,9 @@ class JarvisCLI:
         self.config = Config()
         self.memory = MemoryManager()
         self.tools = ToolRegistry()
-        self.voice = VoiceEngine(enabled=False)
+        self.voice = VoiceEngine(enabled=True)
 
-        # Register safe filesystem tools
+        # Register filesystem tools
         self.fs_tool = SafeFilesystemTool()
         self.tools.register(
             "list_files",
@@ -38,18 +38,18 @@ class JarvisCLI:
             self.fs_tool.read_file
         )
 
-        # Register safe terminal tool
+        # Register terminal tool
         self.term_tool = SafeTerminalTool()
         self.tools.register(
             "execute_command",
-            "Executes safe, non-destructive terminal commands (e.g. git status, pip list, dir) inside project workspace.",
+            "Executes safe terminal commands inside project workspace.",
             self.term_tool.execute_command
         )
 
         # Initialize brain
         self.brain = AIBrain(self.config, self.tools)
 
-        # 🔥 Initialize executor
+        # Initialize executor
         self.executor = TaskExecutor(
             tools={"terminal": self.term_tool},
             brain=self.brain
@@ -60,15 +60,16 @@ class JarvisCLI:
         print(f"  {self.config.assistant_name.upper()} - AI Personal Assistant")
         print(f"  Mode: [{self.config.provider.upper()}] | Model: [{self.config.model}]")
         print("=" * 60)
-        print(f"Welcome back, {self.config.user_name}. Type your command or message.")
-        print("Special commands: /help, /status, /clear, /exit")
+        print(f"Welcome back, {self.config.user_name}.")
+        print("Press Enter to type OR type 'v' for voice input.")
+        print("Commands: /help, /status, /clear, /exit")
         print("-" * 60)
 
     def show_help(self):
         print("\nAvailable Commands:")
         print("  /help   - Display this help message")
-        print("  /status - Show current configuration and system status")
-        print("  /clear  - Clear current conversation memory context")
+        print("  /status - Show system status")
+        print("  /clear  - Clear memory")
         print("  /exit   - Exit JARVIS\n")
 
     def show_status(self):
@@ -77,9 +78,9 @@ class JarvisCLI:
         print(f"  User           : {self.config.user_name}")
         print(f"  AI Provider    : {self.config.provider}")
         print(f"  AI Model       : {self.config.model}")
-        print(f"  API Key Set    : {'Yes' if self.config.api_key else 'No (using local mode)'}")
-        print(f"  Memory History : {len(self.memory.get_history())} messages in context")
-        print(f"  Registered Tools: {len(self.tools.list_tools())}")
+        print(f"  API Key Set    : {'Yes' if self.config.api_key else 'No'}")
+        print(f"  Memory History : {len(self.memory.get_history())}")
+        print(f"  Tools          : {len(self.tools.list_tools())}")
         print("---------------------\n")
 
     def run(self):
@@ -87,53 +88,72 @@ class JarvisCLI:
 
         while True:
             try:
-                user_input = input(f"\n{self.config.user_name} > ").strip()
+                # 🔥 Input mode
+                choice = input("\nPress Enter to type or 'v' for voice: ").strip().lower()
+
+                if choice == "v":
+                    user_input = self.voice.listen()
+                    if not user_input:
+                        continue
+                else:
+                    user_input = input(f"{self.config.user_name} > ").strip()
 
                 if not user_input:
                     continue
 
-                # Handle slash commands
+                # Slash commands
                 if user_input.startswith("/"):
                     cmd = user_input.lower()
+
                     if cmd in ("/exit", "/quit"):
-                        print(f"\nGood day, {self.config.user_name}. Shutdown sequence complete.")
+                        print(f"\nGoodbye, {self.config.user_name}.")
                         break
+
                     elif cmd == "/help":
                         self.show_help()
                         continue
+
                     elif cmd == "/status":
                         self.show_status()
                         continue
+
                     elif cmd == "/clear":
                         self.memory.clear_history()
-                        print("\n[JARVIS]: Conversation memory context cleared.")
-                        continue
-                    else:
-                        print(f"\n[JARVIS]: Unknown command '{user_input}'. Type /help for available commands.")
+                        print("\n[JARVIS]: Memory cleared.")
                         continue
 
-                # Get memory history
+                    else:
+                        print(f"\n[JARVIS]: Unknown command '{user_input}'")
+                        continue
+
                 history = self.memory.get_history()
 
-                # 🔥 STEP 1: Try executor (multi-step tasks)
+                # 🔥 STEP 1: Executor (multi-step / system tasks)
                 result = self.executor.handle(user_input)
                 if result:
                     self.memory.add_user_message(user_input)
                     self.memory.add_assistant_message(result)
+
                     print(f"\n{self.config.assistant_name} > {result}")
+
+                    if self.voice.enabled:
+                        self.voice.speak(result)
+
                     continue
 
-                # 🔥 STEP 2: Normal AI response
+                # 🔥 STEP 2: AI Brain (normal conversation)
                 response = self.brain.generate_response(user_input, history)
 
-                # Store in memory
                 self.memory.add_user_message(user_input)
                 self.memory.add_assistant_message(response)
 
                 print(f"\n{self.config.assistant_name} > {response}")
 
+                if self.voice.enabled:
+                    self.voice.speak(response)
+
             except (KeyboardInterrupt, EOFError):
-                print(f"\n\nShutting down {self.config.assistant_name}. Goodbye, {self.config.user_name}.")
+                print(f"\n\nShutting down {self.config.assistant_name}. Goodbye.")
                 break
 
 
