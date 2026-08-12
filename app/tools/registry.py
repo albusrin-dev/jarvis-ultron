@@ -19,6 +19,10 @@ class ToolRegistry:
         tool = self._tools.get(name)
         return tool["func"] if tool else None
 
+    def get_functions(self) -> List[Callable]:
+        """Return list of registered tool callable functions for AI tool binding."""
+        return [v["func"] for v in self._tools.values()]
+
     def list_tools(self) -> List[Dict[str, str]]:
         """Return a list of registered tools and their descriptions."""
         return [

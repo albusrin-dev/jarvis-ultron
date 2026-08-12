@@ -14,6 +14,10 @@ class Config:
         
         default_model = "gemini-3.6-flash" if self.provider == "gemini" else "gpt-4o"
         self.model = os.getenv("JARVIS_MODEL", default_model)
+        self.gemini_max_retries = int(os.getenv("GEMINI_MAX_RETRIES", "3"))
+        self.gemini_retry_base = float(os.getenv("GEMINI_RETRY_BASE_DELAY", "1"))
+        self.gemini_retry_backoff = float(os.getenv("GEMINI_RETRY_BACKOFF", "2"))
+        self.gemini_retry_max_delay = float(os.getenv("GEMINI_RETRY_MAX_DELAY", "60"))
         self.system_prompt = os.getenv(
             "JARVIS_SYSTEM_PROMPT",
             "You are JARVIS, a highly capable, polite, and intelligent AI assistant. "

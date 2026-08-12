@@ -10,6 +10,8 @@ from app.core.config import Config
 from app.core.brain import AIBrain
 from app.memory.manager import MemoryManager
 from app.tools.registry import ToolRegistry
+from app.tools.filesystem import SafeFilesystemTool
+from app.tools.terminal import SafeTerminalTool
 from app.voice.engine import VoiceEngine
 
 
@@ -18,10 +20,32 @@ class JarvisCLI:
 
     def __init__(self):
         self.config = Config()
-        self.brain = AIBrain(self.config)
         self.memory = MemoryManager()
         self.tools = ToolRegistry()
         self.voice = VoiceEngine(enabled=False)
+
+        # Register safe filesystem tools
+        self.fs_tool = SafeFilesystemTool()
+        self.tools.register(
+            "list_files",
+            "Lists files and directories inside the safe project workspace.",
+            self.fs_tool.list_files
+        )
+        self.tools.register(
+            "read_file",
+            "Reads text content of a file inside the safe project workspace.",
+            self.fs_tool.read_file
+        )
+
+        # Register safe terminal tool
+        self.term_tool = SafeTerminalTool()
+        self.tools.register(
+            "execute_command",
+            "Executes safe, non-destructive terminal commands (e.g. git status, pip list, dir) inside project workspace.",
+            self.term_tool.execute_command
+        )
+
+        self.brain = AIBrain(self.config, self.tools)
 
     def print_banner(self):
         print("=" * 60)
