@@ -8,6 +8,7 @@ if str(root_dir) not in sys.path:
 
 from app.core.config import Config
 from app.core.brain import AIBrain
+from app.core.executor import TaskExecutor
 from app.memory.manager import MemoryManager
 from app.tools.registry import ToolRegistry
 from app.tools.filesystem import SafeFilesystemTool
@@ -45,7 +46,14 @@ class JarvisCLI:
             self.term_tool.execute_command
         )
 
+        # Initialize brain
         self.brain = AIBrain(self.config, self.tools)
+
+        # 🔥 Initialize executor
+        self.executor = TaskExecutor(
+            tools={"terminal": self.term_tool},
+            brain=self.brain
+        )
 
     def print_banner(self):
         print("=" * 60)
@@ -104,8 +112,18 @@ class JarvisCLI:
                         print(f"\n[JARVIS]: Unknown command '{user_input}'. Type /help for available commands.")
                         continue
 
-                # Process AI response
+                # Get memory history
                 history = self.memory.get_history()
+
+                # 🔥 STEP 1: Try executor (multi-step tasks)
+                result = self.executor.handle(user_input)
+                if result:
+                    self.memory.add_user_message(user_input)
+                    self.memory.add_assistant_message(result)
+                    print(f"\n{self.config.assistant_name} > {result}")
+                    continue
+
+                # 🔥 STEP 2: Normal AI response
                 response = self.brain.generate_response(user_input, history)
 
                 # Store in memory

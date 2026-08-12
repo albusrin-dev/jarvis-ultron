@@ -1,4 +1,5 @@
 from enum import Enum
+import re
 from typing import Tuple, Optional, Dict, Any
 
 
@@ -11,23 +12,17 @@ class IntentType(Enum):
 
 
 class IntentDetector:
-    """Rule-based intent detector to route direct commands to tools or natural language queries to Gemini."""
-
-    DIRECT_TERMINAL_COMMANDS = {
-        "git status": "git status",
-        "git log": "git log -n 5",
-        "git diff": "git diff",
-        "git branch": "git branch",
-        "pip list": "pip list",
-        "pip freeze": "pip freeze",
-        "python --version": "python --version",
-        "python -v": "python --version",
-        "py --version": "python --version"
-    }
+    """Deterministically route direct commands and simple file requests to tools."""
 
     DIRECT_FILESYSTEM_PHRASES = [
         "list files", "ls", "dir", "show files", "list directory", "tree"
     ]
+
+    FILESYSTEM_LIST_PATTERN = re.compile(
+        r"^(?:list|show)\s+(?:the\s+)?(?:files|directory|folder)"
+        r"(?:\s+(?:in|inside|at)\s+(.+))?$|^tree(?:\s+(.+))?$",
+        re.IGNORECASE,
+    )
 
     @classmethod
     def detect_intent(cls, user_input: str) -> Tuple[IntentType, Optional[str], Optional[Dict[str, Any]]]:
@@ -38,22 +33,21 @@ class IntentDetector:
         text = user_input.strip()
         lower_text = text.lower()
 
-        # 1. Direct Terminal Commands (Skip Gemini completely)
-        if lower_text in cls.DIRECT_TERMINAL_COMMANDS:
-            cmd = cls.DIRECT_TERMINAL_COMMANDS[lower_text]
+        # 1. Direct terminal commands always bypass Gemini.
+        if re.match(r"^(git|pip|dir|ls)(?:\s|$)", lower_text):
+            cmd = text
             return (
                 IntentType.DIRECT_TERMINAL,
                 f"[Direct Execution: terminal] Running '{cmd}'...",
                 {"command": cmd}
             )
 
-        # 2. Direct Filesystem Listing (Skip Gemini completely)
-        if lower_text in cls.DIRECT_FILESYSTEM_PHRASES or lower_text.startswith("ls ") or lower_text.startswith("dir "):
-            target_dir = "."
-            if lower_text.startswith("ls "):
-                target_dir = text[3:].strip()
-            elif lower_text.startswith("dir "):
-                target_dir = text[4:].strip()
+        # 2. Simple filesystem listings bypass Gemini.
+        filesystem_list_match = cls.FILESYSTEM_LIST_PATTERN.match(text)
+        if lower_text in cls.DIRECT_FILESYSTEM_PHRASES or filesystem_list_match:
+            target_dir = next(
+                (group for group in filesystem_list_match.groups() if group), "."
+            ) if filesystem_list_match else "."
 
             return (
                 IntentType.DIRECT_FILESYSTEM,
@@ -62,8 +56,8 @@ class IntentDetector:
             )
 
         # 3. Direct Read File (Skip Gemini completely)
-        if lower_text.startswith("read file ") or lower_text.startswith("cat "):
-            prefix_len = 10 if lower_text.startswith("read file ") else 4
+        if lower_text.startswith(("read file ", "show file ", "cat ")):
+            prefix_len = 10 if lower_text.startswith("read file ") else 10 if lower_text.startswith("show file ") else 4
             file_path = text[prefix_len:].strip()
             return (
                 IntentType.DIRECT_FILESYSTEM,
@@ -71,22 +65,5 @@ class IntentDetector:
                 {"file_path": file_path, "action": "read"}
             )
 
-        # 4. Natural Language Tool Queries (Requires Gemini LLM with tool binding)
-        terminal_keywords = ["git", "pip", "terminal", "exec", "system status"]
-        if any(kw in lower_text for kw in terminal_keywords):
-            return (
-                IntentType.LLM_TERMINAL,
-                "[Using Tool: terminal] Processing request via Gemini...",
-                None
-            )
-
-        filesystem_keywords = ["file", "files", "directory", "folder", "contents", "requirements.txt", "readme", ".env"]
-        if any(kw in lower_text for kw in filesystem_keywords):
-            return (
-                IntentType.LLM_FILESYSTEM,
-                "[Using Tool: filesystem] Processing request via Gemini...",
-                None
-            )
-
-        # 5. General Conversation / Reasoning (Gemini without tool overhead)
+        # 4. Natural-language questions, reasoning, and summaries use Gemini.
         return IntentType.CONVERSATION, None, None
