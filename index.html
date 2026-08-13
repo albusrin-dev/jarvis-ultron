@@ -123,83 +123,124 @@
     </form>
   </main>
 
-  <script>
-    const endpoint = "http://127.0.0.1:8000/chat";
-    const form = document.querySelector("#chat-form");
-    const input = document.querySelector("#message-input");
-    const chat = document.querySelector("#chat");
-    const button = document.querySelector("#send-button");
+<script>
+const endpoint = "http://127.0.0.1:8000/chat";
 
-    const scrollToLatest = () => { chat.scrollTop = chat.scrollHeight; };
-    const addMessage = (text, role, extraClass = "") => {
-      const message = document.createElement("p");
-      message.className = `message ${role} ${extraClass}`;
-      message.textContent = text;
-      chat.append(message);
-      scrollToLatest();
-      return message;
-    };
+const form = document.querySelector("#chat-form");
+const input = document.querySelector("#message-input");
+const chat = document.querySelector("#chat");
+const button = document.querySelector("#send-button");
 
-    const typeResponse = async (element, text) => {
-      const charsPerTick = 2;
-      for (let i = 0; i < text.length; i += charsPerTick) {
-        element.textContent += text.slice(i, i + charsPerTick);
-        scrollToLatest();
-        await new Promise(resolve => setTimeout(resolve, 14));
-      }
-      element.classList.remove("typing");
-    };
+// 🔥 ADD MIC BUTTON
+const micBtn = document.createElement("button");
+micBtn.textContent = "🎤";
+micBtn.type = "button";
+micBtn.style.marginLeft = "5px";
+form.appendChild(micBtn);
 
-    const getErrorMessage = async response => {
-      let detail = "";
-      try {
-        const body = await response.json();
-        detail = body.detail || body.message || body.error || "";
-      } catch {
-        // A non-JSON error response is still useful via its HTTP status.
-      }
-      return `Request failed (${response.status}${response.statusText ? ` ${response.statusText}` : ""})${detail ? `: ${detail}` : ""}`;
-    };
+const scrollToLatest = () => {
+  chat.scrollTop = chat.scrollHeight;
+};
 
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
+const addMessage = (text, role, extraClass = "") => {
+  const message = document.createElement("p");
+  message.className = `message ${role} ${extraClass}`;
+  message.textContent = text;
+  chat.append(message);
+  scrollToLatest();
+  return message;
+};
 
-      addMessage(text, "user");
-      input.value = "";
-      input.disabled = true;
-      button.disabled = true;
+// 🔥 TEXT-TO-SPEECH (BROWSER)
+const speak = (text) => {
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.rate = 1;
+  utter.pitch = 1;
+  speechSynthesis.speak(utter);
+};
 
-      try {
-        const result = await fetch(endpoint, {
-          method: "POST",
-          mode: "cors",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text })
-        });
-        if (!result.ok) throw new Error(await getErrorMessage(result));
-        const data = await result.json();
-        if (typeof data.response !== "string") throw new Error("Invalid response payload");
-        await typeResponse(addMessage("", "jarvis", "typing"), data.response);
-      } catch (error) {
-        const isNetworkError = error instanceof TypeError;
-        const message = isNetworkError
-          ? "Unable to reach JARVIS. Check that FastAPI is running and allows this page's origin via CORS."
-          : error.message;
-        console.error("JARVIS chat request failed.", {
-          endpoint,
-          error,
-          pageOrigin: window.location.origin,
-          corsHint: "FastAPI must allow this origin with CORSMiddleware. Do not open the page using file://."
-        });
-        addMessage(message, "jarvis", "error");
-      } finally {
-        input.disabled = false;
-        button.disabled = false;
-        input.focus();
-      }
+const typeResponse = async (element, text) => {
+  const charsPerTick = 2;
+  for (let i = 0; i < text.length; i += charsPerTick) {
+    element.textContent += text.slice(i, i + charsPerTick);
+    scrollToLatest();
+    await new Promise(resolve => setTimeout(resolve, 14));
+  }
+  element.classList.remove("typing");
+
+  // 🔥 SPEAK AFTER TYPING
+  speak(text);
+};
+
+const sendMessage = async (text) => {
+  addMessage(text, "user");
+
+  input.value = "";
+  input.disabled = true;
+  button.disabled = true;
+
+  try {
+    const result = await fetch(endpoint, {
+      method: "POST",
+      mode: "cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text })
     });
-  </script>
+
+    if (!result.ok) throw new Error("Request failed");
+
+    const data = await result.json();
+
+    await typeResponse(
+      addMessage("", "jarvis", "typing"),
+      data.response
+    );
+
+  } catch (error) {
+    addMessage("Connection error. Check API.", "jarvis", "error");
+  } finally {
+    input.disabled = false;
+    button.disabled = false;
+    input.focus();
+  }
+};
+
+// 🔥 FORM SUBMIT
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  sendMessage(text);
+});
+
+// 🔥 VOICE INPUT (Web Speech API)
+const SpeechRecognition =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+  const recognition = new SpeechRecognition();
+  recognition.lang = "en-US";
+
+  micBtn.onclick = () => {
+    recognition.start();
+    micBtn.textContent = "🎙️";
+  };
+
+  recognition.onresult = (event) => {
+    const text = event.results[0][0].transcript;
+    micBtn.textContent = "🎤";
+    sendMessage(text);
+  };
+
+  recognition.onerror = () => {
+    micBtn.textContent = "🎤";
+    addMessage("Voice error", "jarvis", "error");
+  };
+
+} else {
+  micBtn.disabled = true;
+  micBtn.textContent = "No Mic";
+}
+</script>
 </body>
 </html>
