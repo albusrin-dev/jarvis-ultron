@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS Ultron</title><style>
+*{box-sizing:border-box}body{margin:0;background:#111918;color:#f4f4e9;font:17px/1.6 system-ui}main{max-width:820px;margin:7vh auto;padding:24px}small,a{color:#a8e8c3}h1{font-size:clamp(2.3rem,7vw,4rem);line-height:1.05;margin:.35em 0}section{background:#1b2926;border:1px solid #405950;border-radius:16px;margin:20px 0;padding:22px}pre{white-space:pre-wrap}button{background:#a8e8c3;color:#101918;border:0;border-radius:7px;padding:10px 16px;margin:4px;cursor:pointer;font:inherit}button:disabled{opacity:.5}button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:4px}
+</style><main><small>GUIDED DEMO · SCRIPTED RESPONSES</small><h1>JARVIS Ultron</h1><p>Choose a prompt to try the assistant’s built-in demo responses.</p><section><button>Wake up JARVIS</button><button>Status</button><button>What are you doing</button><p id="reply" aria-live="polite">Ready for a prompt.</p></section><a href="https://github.com/albusrin-dev/jarvis-ultron">View source ↗</a></main><script>
+const reply = document.getElementById('reply');
+for (const button of document.querySelectorAll('button')) {
+  button.onclick = async () => {
+    try {
+      const response = await fetch('/prompt/' + encodeURIComponent(button.textContent));
+      if (!response.ok) throw new Error('Prompt unavailable');
+      reply.textContent = (await response.json()).reply;
+    } catch {
+      reply.textContent = 'The response could not load. Choose a prompt to retry.';
+    }
+  };
+}
+</script></html>
